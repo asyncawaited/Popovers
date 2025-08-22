@@ -107,7 +107,7 @@ class PopoverGestureContainer: UIView {
                 if allowedFrames.contains(where: { $0.contains(point) }) {
                     dismissPopoverIfNecessary(popoverFrames: popoverFrames, point: point, popoverToDismiss: popover)
 
-                    return nil
+                    return self
                 } else {
                     /// Receive the touch and block it from going through.
                     return super.hitTest(point, with: event)
@@ -125,7 +125,7 @@ class PopoverGestureContainer: UIView {
                     if popoverFrames.contains(where: { $0.contains(point) }) {
                         return super.hitTest(point, with: event)
                     } else {
-                        return nil
+                        return self
                     }
                 }
             }
@@ -135,7 +135,7 @@ class PopoverGestureContainer: UIView {
         }
 
         /// The touch did not hit any popover, so pass it through to the hit testing target.
-        return nil
+        return self
     }
 
     /// Dismiss a popover, knowing that its frame does not contain the touch.
