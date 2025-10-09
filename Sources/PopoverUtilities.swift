@@ -184,6 +184,9 @@ struct ChangeObserver<Content: View, Value: Equatable>: View {
     let value: Value
     let action: (Value, Value) -> Void
 
+    @State private var oldValue: Value
+    @State private var hasInitialized = false
+
     init(value: Value, action: @escaping (Value, Value) -> Void, content: @escaping () -> Content) {
         self.value = value
         self.action = action
@@ -191,16 +194,35 @@ struct ChangeObserver<Content: View, Value: Equatable>: View {
         _oldValue = State(initialValue: value)
     }
 
-    @State private var oldValue: Value
-
     var body: some View {
-        DispatchQueue.main.async {
-            if oldValue != value {
-                action(oldValue, value)
-                oldValue = value
-            }
+        content
+            .background(
+                ChangeDetector(value: value, oldValue: $oldValue, hasInitialized: $hasInitialized, action: action)
+            )
+    }
+
+    /// 内部用于检测变化的辅助 View（内部类型，不影响 ABI）
+    private struct ChangeDetector: View {
+        let value: Value
+        @Binding var oldValue: Value
+        @Binding var hasInitialized: Bool
+        let action: (Value, Value) -> Void
+
+        var body: some View {
+            // 用 Combine 的 Just + removeDuplicates 来做变化监听（iOS13+ 可用）
+            EmptyView()
+                .onReceive(Just(value).removeDuplicates()) { newValue in
+                    if !hasInitialized {
+                        // 第一次初始化，不触发 action，只同步状态
+                        hasInitialized = true
+                        oldValue = newValue
+                    } else if newValue != oldValue {
+                        // 值变化时触发
+                        action(oldValue, newValue)
+                        oldValue = newValue
+                    }
+                }
         }
-        return content
     }
 }
 
