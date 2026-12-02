@@ -178,14 +178,13 @@ public extension UIEdgeInsets {
     }
 }
 
-/// Detect changes in bindings (fallback of `.onChange` for iOS 13+). From https://stackoverflow.com/a/64402663/14351818
+/// Detect changes in bindings using SwiftUI's native `.onChange(of:)`.
 struct ChangeObserver<Content: View, Value: Equatable>: View {
     let content: Content
     let value: Value
     let action: (Value, Value) -> Void
 
     @State private var oldValue: Value
-    @State private var hasInitialized = false
 
     init(value: Value, action: @escaping (Value, Value) -> Void, content: @escaping () -> Content) {
         self.value = value
@@ -195,32 +194,18 @@ struct ChangeObserver<Content: View, Value: Equatable>: View {
     }
 
     var body: some View {
-        content
-            .background(
-                ChangeDetector(value: value, oldValue: $oldValue, hasInitialized: $hasInitialized, action: action)
-            )
-    }
-
-    /// 内部用于检测变化的辅助 View（内部类型，不影响 ABI）
-    private struct ChangeDetector: View {
-        let value: Value
-        @Binding var oldValue: Value
-        @Binding var hasInitialized: Bool
-        let action: (Value, Value) -> Void
-
-        var body: some View {
-            // 用 Combine 的 Just + removeDuplicates 来做变化监听（iOS13+ 可用）
-            EmptyView()
-                .onReceive(Just(value).removeDuplicates()) { newValue in
-                    if !hasInitialized {
-                        // 第一次初始化，不触发 action，只同步状态
-                        hasInitialized = true
-                        oldValue = newValue
-                    } else if newValue != oldValue {
-                        // 值变化时触发
-                        action(oldValue, newValue)
-                        oldValue = newValue
-                    }
+        if #available(iOS 17.0, *) {
+            content
+                .onChange(of: value) { previousValue, newValue in
+                    oldValue = newValue
+                    action(previousValue, newValue)
+                }
+        } else {
+            content
+                .onChange(of: value) { newValue in
+                    let previousValue = oldValue
+                    oldValue = newValue
+                    action(previousValue, newValue)
                 }
         }
     }
