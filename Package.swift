@@ -27,5 +27,10 @@ let package = Package(
             dependencies: [],
             path: "Sources"
         ),
+        .testTarget(
+            name: "PopoversTests",
+            dependencies: ["Popovers"],
+            path: "Tests/PopoversTests"
+        ),
     ]
 )

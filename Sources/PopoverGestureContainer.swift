@@ -38,7 +38,16 @@ class PopoverGestureContainer: UIView {
         previousBounds = bounds
     }
     
-    private lazy var host: UIHostingController<AnyView> = UIHostingController(rootView: AnyView(PopoverContainerView(popoverModel: popoverModel)))
+    private var host: UIHostingController<AnyView>?
+    private var hasManuallyAppearedHost = false
+
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+
+        if newWindow == nil, let host = host {
+            detachHostController(host)
+        }
+    }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -46,20 +55,61 @@ class PopoverGestureContainer: UIView {
         /// There might not be a window yet, but that's fine. Just wait until there's actually a window.
         guard let window = window else { return }
 
-        /// Create the SwiftUI view that contains all the popovers.
-        host.rootView = AnyView(host.rootView.environment(\.window, window)) // Inject the window.
-        host.view.frame = bounds
-        host.view.backgroundColor = .clear
-        host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        
-        addSubview(host.view)
+        /// Create or update the SwiftUI view that contains all the popovers without nested AnyView wrapping.
+        let rootView = AnyView(
+            PopoverContainerView(popoverModel: popoverModel)
+                .environment(\.window, window)
+        )
+        let hostingController: UIHostingController<AnyView>
+        if let existingHost = host {
+            hostingController = existingHost
+            hostingController.rootView = rootView
+        } else {
+            let newHost = UIHostingController(rootView: rootView)
+            host = newHost
+            hostingController = newHost
+        }
 
-        /// Ensure the view is laid out so that SwiftUI animations don't stutter.
+        hostingController.view.frame = bounds
+        hostingController.view.backgroundColor = .clear
+        hostingController.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+
+        if hostingController.view.superview !== self {
+            addSubview(hostingController.view)
+        }
+
+        attachHostControllerIfNeeded(hostingController, in: window)
+
+        /// Let the presenter know that its window is available before forcing layout so newly added popovers render immediately.
+        let callback = onMovedToWindow
+        onMovedToWindow = nil
+        callback?()
+
+        /// Ensure the view is laid out so that SwiftUI renders updates immediately.
+        flushSwiftUIUpdates()
+    }
+
+    func flushSwiftUIUpdates() {
         setNeedsLayout()
         layoutIfNeeded()
+        host?.view.setNeedsLayout()
+        host?.view.layoutIfNeeded()
+    }
 
-        /// Let the presenter know that its window is available.
-        onMovedToWindow?()
+    private func attachHostControllerIfNeeded(_ hostingController: UIHostingController<AnyView>, in window: UIWindow) {
+        if !hasManuallyAppearedHost {
+            hostingController.beginAppearanceTransition(true, animated: false)
+            hostingController.endAppearanceTransition()
+            hasManuallyAppearedHost = true
+        }
+    }
+
+    private func detachHostController(_ hostingController: UIHostingController<AnyView>) {
+        if hasManuallyAppearedHost {
+            hostingController.beginAppearanceTransition(false, animated: false)
+            hostingController.endAppearanceTransition()
+            hasManuallyAppearedHost = false
+        }
     }
 
     /**

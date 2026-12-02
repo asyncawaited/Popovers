@@ -42,6 +42,7 @@ public extension Popover {
                     UIAccessibility.post(notification: .screenChanged, argument: nil)
                 }
             }
+            container.flushSwiftUIUpdates()
         }
 
         /// Find the existing container view for popovers in this window. If it does not exist, we need to insert one.
@@ -103,6 +104,7 @@ public extension Popover {
         withTransaction(dismissalTransaction) {
             model.remove(self)
         }
+        (container as? PopoverGestureContainer)?.flushSwiftUIUpdates()
 
         /// Let the internal SwiftUI modifiers know that the popover was automatically dismissed.
         context.onAutoDismiss?()
